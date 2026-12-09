@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 
-ipset create allowed hash:net
+set -e
+
+# Keep the default policy restrictive even while rebuilding the rules.
+iptables -P INPUT  DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT DROP
+
+ipset -exist create allowed hash:net
+ipset flush allowed
 
 ipset add allowed 130.211.113.153   # Permalinks
 ipset add allowed 91.189.88.0/24    # Canonical Group Limited, archive.ubuntu.com
@@ -108,8 +116,3 @@ iptables -A INPUT -p tcp --dport 8889 -j ACCEPT
 
 # Outbound HTTP to allowed hosts
 iptables -A OUTPUT -p tcp -m multiport --dport http,https -m state --state NEW -m set --match-set allowed dst -j ACCEPT
-
-# And nothing else
-iptables -P INPUT  DROP
-iptables -P FORWARD DROP
-iptables -P OUTPUT DROP
