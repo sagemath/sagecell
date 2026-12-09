@@ -2,11 +2,9 @@
 
 import argparse
 import datetime
-import grp
 import logging
 import logging.config
 import os
-import pwd
 import random
 import shlex
 import shutil
@@ -46,6 +44,21 @@ deploy_delay = 2*60*60  # Two hours to allow all interacts finish "naturally".
 users = {"group": "sagecell", "GID": 8888,
          "server": "sc_serv", "server_ID": 8888,
          "worker": "sc_work", "worker_ID": 9999}
+
+# Subordinate UID/GID range on the host, shared by all new containers.
+subid_start = 1000000
+subid_count = 65536
+
+# Files in the worker's home directory to make immutable.
+files_to_lock = [
+    ".cache/pip",
+    ".sage/local",
+    ".ssh",
+    ".bash_logout",
+    ".bash_profile",
+    ".bashrc",
+    ".profile",
+    ]
 
 # Github repositories as (user, repository, branch)
 repositories = [
@@ -635,30 +648,41 @@ def update_repositories():
     os.chdir(os.pardir)
 
 
-def create_host_users():
+def reserve_subids(etc="/etc"):
     r"""
-    Create host users if necessary.
-
-    If users exist (from previous runs), check that they are as expected.
+    Reserve the subordinate UID and GID ranges for root if necessary.
     """
-    log.info("creating users on the host")
-    try:
-        check_call("addgroup --gid {GID} {group}")
-        check_call("adduser --uid {server_ID} --ingroup {group} --gecos '' "
-                   "--disabled-password --no-create-home {server}")
-        check_call("adduser --uid {worker_ID} --ingroup {group} --gecos '' "
-                   "--disabled-password --no-create-home {worker}")
-    except subprocess.CalledProcessError:
+    end = subid_start + subid_count
+    if subid_start <= 0 or subid_count < 65536 or end > 2**32 - 1:
+        raise RuntimeError("invalid subordinate ID range")
+    entry = f"root:{subid_start}:{subid_count}"
+    pending = []
+    for kind in ("uid", "gid"):
+        path = os.path.join(etc, "sub" + kind)
         try:
-            g = grp.getgrnam(users["group"])
-            s = pwd.getpwnam(users["server"])
-            w = pwd.getpwnam(users["worker"])
-            if g.gr_gid != users["GID"] or \
-               s.pw_uid != users["server_ID"] or s.pw_gid != users["GID"] or \
-               w.pw_uid != users["worker_ID"] or w.pw_gid != users["GID"]:
-                raise KeyError
-        except KeyError:
-            raise RuntimeError("failed to create accounts on host")
+            with open(path) as f:
+                content = f.read()
+        except FileNotFoundError:
+            content = ""
+        lines = content.splitlines()
+        if entry in lines:
+            continue
+        for line in lines:
+            line = line.partition("#")[0].strip()
+            if not line:
+                continue
+            _, start, count = line.split(":")
+            start = int(start)
+            if start < end and subid_start < start + int(count):
+                raise RuntimeError(f"subordinate {kind} range overlaps {line} in {path}")
+        pending.append((path, content))
+    # Check both ranges before modifying either file.
+    for path, content in pending:
+        log.info("reserving subordinate IDs in %s", path)
+        with open(path, "a") as f:
+            if content and not content.endswith("\n"):
+                f.write("\n")
+            f.write("# SageMathCell containers\n" + entry + "\n")
 
 
 def setup_container_users():
@@ -689,15 +713,6 @@ def setup_container_users():
     os.mkdir(".cache", 0o700)
     os.mkdir(".sage")
     os.mkdir(".ssh", 0o700)
-    files_to_lock = [
-        ".cache/pip",
-        ".sage/local",
-        ".ssh",
-        ".bash_logout",
-        ".bash_profile",
-        ".bashrc",
-        ".profile",
-        ]
     check_call(" ".join(["touch"] + files_to_lock))
     os.setuid(0)
     shutil.copy2(os.path.join(shome, ".ssh/id_ed25519.pub"),
@@ -706,8 +721,6 @@ def setup_container_users():
     # Get the localhost in the known_hosts file.
     check_call("su -l {server} -c "
                "'ssh -q -oStrictHostKeyChecking=no {worker}@localhost whoami'")
-    for f in files_to_lock:
-        check_call("chattr -R +i " + f)
 
 
 def become_server():
@@ -809,6 +822,10 @@ class SCLXC(object):
         self.name = name
         self.c = lxc.Container(self.name)
 
+    def rootfs_path(self):
+        # BTRFS paths in LXC configuration can include a storage type prefix.
+        return self.c.get_config_item("lxc.rootfs.path").removeprefix("btrfs:")
+
     def clone(self, clone_name, autostart=False, update=True):
         r"""
         Clone self, create a base container and destroy old clone if necessary.
@@ -829,7 +846,7 @@ class SCLXC(object):
         clone.c.set_config_item("lxc.net.0.hwaddr",
             "02:00:" + ":".join(["%02x" % random.randint(0, 255) for _ in range(4)]))
         clone.c.save_config()
-        logdir = clone.c.get_config_item("lxc.rootfs.path") + "/var/log/"
+        logdir = clone.rootfs_path() + "/var/log/"
         for logfile in ["sagecell.log", "sagecell-console.log"]:
             if os.path.exists(logdir + logfile):
                 os.remove(logdir + logfile)
@@ -848,6 +865,17 @@ class SCLXC(object):
         log.info("creating %s", self.name)
         if self.name == lxcn_base:
             # From scratch
+            reserve_subids()
+            if not self.c.load_config(lxc.get_global_config_item("lxc.default_config")):
+                raise RuntimeError("failed to load default LXC configuration")
+            if not self.c.clear_config_item("lxc.idmap"):
+                raise RuntimeError("failed to clear default ID mappings")
+            for kind in ("u", "g"):
+                if not self.c.append_config_item(
+                    "lxc.idmap", f"{kind} 0 {subid_start} {subid_count}"):
+                    raise RuntimeError("failed to configure subordinate IDs")
+            if not self.c.save_config():
+                raise RuntimeError("failed to save " + self.name + " configuration")
             # Try to automatically pick up proxy from host
             os.environ["HTTP_PROXY"] = "apt"
             if not self.c.create(
@@ -871,32 +899,35 @@ class SCLXC(object):
                 self.inside(f"""Rscript -e 'library("{package}")'""")
         elif self.name == lxcn_sage:
             self.c = SCLXC(lxcn_base).clone(lxcn_sage).c
-            create_host_users()
             self.inside(setup_container_users)
+            # Only host root can set immutable attributes.
+            self.shutdown()
+            root = self.rootfs_path()
+            whome = os.path.join(root, "home", users["worker"])
+            for f in files_to_lock:
+                check_call("chattr -R +i " + shlex.quote(os.path.join(whome, f)))
+            # Copy repositories into container
+            update_repositories()
+            log.info("uploading repositories to %s", self.name)
+            home = os.path.join(root, "home", users["server"])
+            owner = os.stat(home)
+            for source, dest in [("github", "github"), ("dot_cache", ".cache")]:
+                if source == "dot_cache" and not os.path.exists(source):
+                    continue
+                dest = os.path.join(home, dest)
+                shutil.copytree(source, dest, symlinks=True)
+                check_call(f"chown -hR +{owner.st_uid}:+{owner.st_gid} {shlex.quote(dest)}")
             # FIXME: work with temp folders properly
             self.inside(os.mkdir, "/tmp/sagecell", 0o730)
             self.inside(os.chown, "/tmp/sagecell",
                         users["server_ID"], users["GID"])
             self.inside(os.chmod, "/tmp/sagecell", stat.S_ISGID)
-            # Copy repositories into container
-            update_repositories()
-            log.info("uploading repositories to %s", self.name)
-            root = self.c.get_config_item("lxc.rootfs.path")
-            home = os.path.join(root, "home", users["server"])
-            dot_cache = os.path.join(home, ".cache")
-            shutil.copytree("github", os.path.join(home, "github"), symlinks=True)
-            self.inside("chown -R {server}:{group} /home/{server}/github")
-            try:
-                shutil.copytree("dot_cache", dot_cache, symlinks=True)
-                self.inside("chown -R {server}:{group} /home/{server}/.cache")
-            except FileNotFoundError:
-                pass
             self.inside(install_sage)
         elif self.name == lxcn_precell:
             self.c = SCLXC(lxcn_sage).clone(lxcn_precell).c
             self.inside(install_packages)
             # Remove old versions of packages
-            root = self.c.get_config_item("lxc.rootfs.path")
+            root = self.rootfs_path()
             home = os.path.join(root, "home", users["server"])
             dot_cache = os.path.join(home, ".cache")
             upstream = os.path.join(home, "sage/upstream")
@@ -986,7 +1017,7 @@ class SCLXC(object):
 
     def save_logs(self):
         stamp_length = len("2014-12-28 15:00:02,315")
-        root = self.c.get_config_item("lxc.rootfs.path")
+        root = self.rootfs_path()
         logdir = os.path.join(root, "var", "log")
         logname = "sagecell.log"
         fullname = os.path.join(logdir, logname)
