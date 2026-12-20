@@ -12,7 +12,7 @@ import "jquery-ui/ui/widgets/button";
 import "jquery-ui/ui/widgets/dialog";
 import "jquery-ui/ui/widgets/menu";
 import "jquery-ui/ui/widgets/slider";
-import "jsmol";
+import "JSmol";
 import "colorpicker";
 
 // The contents of these files is imported as strings
