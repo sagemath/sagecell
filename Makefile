@@ -21,7 +21,7 @@ build:
 	npm run build:deps
 	ln -sfn $(SAGE_VENV)/share/jupyter/nbextensions/jupyter-jsmol/jsmol static/jsmol
 	ln -sfn $(sage-root)/local/share/threejs-sage/r122 static/threejs
-	ln -sf $(sage-root)/local/share/jmol/appletweb/SageMenu.mnu static/SageMenu.mnu
+	ln -sf $(sage-root)/build/pkgs/jmol/appletweb/SageMenu.mnu static/SageMenu.mnu
 	cp static/jsmol/JSmol.min.nojq.js build/vendor/JSmol.js
 
 $(all-min-js): build js/*
