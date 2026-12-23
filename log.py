@@ -1,6 +1,7 @@
 import json
 import logging
 from logging.handlers import SysLogHandler
+from pathlib import Path
 import sys
 
 
@@ -15,8 +16,12 @@ class StatsMessage(object):
         return json.dumps(self.msg)
 
 
-syslog = SysLogHandler(address="/dev/log", facility=SysLogHandler.LOG_LOCAL3)
-syslog.setFormatter(logging.Formatter(
+if Path("/dev/log").is_socket():
+    handler = SysLogHandler(address="/dev/log", facility=SysLogHandler.LOG_LOCAL3)
+else:
+    # Fallback to stderr
+    handler = logging.StreamHandler()
+handler.setFormatter(logging.Formatter(
     "%(asctime)s %(process)5d %(name)-28s %(message)s"))
 
 # Default logger for SageCell
@@ -28,7 +33,7 @@ kernel_logger = logger.getChild("kernel")
 provider_logger = logger.getChild("provider")
 
 root = logging.getLogger()
-root.addHandler(syslog)
+root.addHandler(handler)
 root.setLevel(LOG_LEVEL)
 
 class TornadoFilter(logging.Filter):
