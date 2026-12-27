@@ -2,6 +2,7 @@
 
 import fcntl
 import os
+import shlex
 import signal
 import socket
 import struct
@@ -40,9 +41,16 @@ def start_providers(port, providers, dir):
         client = paramiko.SSHClient()
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(config["host"], username=config["username"])
-        ip = socket.gethostbyname(config["host"])
-        command = "{} '{}/kernel_provider.py' --ip '{}' {} '{}'".format(
-            config["python"], config["location"], ip, port, dir)
+        dealer_ip = client.get_transport().sock.getsockname()[0]
+        if ":" in dealer_ip:
+            dealer_ip = f"[{dealer_ip}]"
+        command = shlex.join([
+            *shlex.split(config["python"]),
+            os.path.join(config["location"], "kernel_provider.py"),
+            "--dealer", f"{dealer_ip}:{port}",
+            "--kernel-ip", socket.gethostbyname(config["host"]),
+            dir,
+        ])
         logger.debug("starting kernel provider: %s", command)
         client.exec_command(command)
         client.close()

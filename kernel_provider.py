@@ -120,8 +120,8 @@ class KernelProvider(object):
         context = zmq.Context()
         context.IPV6 = 1
         self.dealer = context.socket(zmq.DEALER)
-        logger.debug("connecting to %s", address)
-        self.dealer.connect(address)
+        logger.debug("connecting to %s", dealer_address)
+        self.dealer.connect(dealer_address)
         self.dealer.send_json("get settings")
         if not self.dealer.poll(5000):
             logger.debug("dealer does not answer, terminating")
@@ -297,22 +297,16 @@ def setup_sage():
 if __name__ == "__main__":        
     parser = argparse.ArgumentParser(
         description="Launch a kernel provider for SageMathCell")
-    parser.add_argument("--address",
-        help="address of the kernel dealer (defaults to $SSH_CLIENT)")
-    parser.add_argument("--ip", default="127.0.0.1",
+    parser.add_argument("--dealer", required=True, metavar="HOST:PORT",
+        help="Address of the kernel dealer")
+    parser.add_argument("--kernel-ip", default="127.0.0.1",
         help="IP address on which kernels listen")
-    parser.add_argument("port", type=int,
-        help="port of the kernel dealer")
     parser.add_argument("dir",
-        help="directory name for user files saved by kernels")
+        help="Directory for user files saved by kernels")
     args = parser.parse_args()
 
     log.std_redirect(logger)
-    address = args.address or os.environ["SSH_CLIENT"].split()[0]
-    if ":" in address:
-        address = "[{}]".format(address)
-    address = "tcp://{}:{}".format(address, args.port)
-    provider = KernelProvider(address, args.dir, args.ip)
+    provider = KernelProvider(f"tcp://{args.dealer}", args.dir, args.kernel_ip)
 
     def signal_handler(signum, frame):
         logger.info("received %s, shutting down", signum)
