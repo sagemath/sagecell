@@ -13,6 +13,7 @@ asyncio.set_event_loop(asyncio.new_event_loop())
 import paramiko
 import psutil
 import tornado.ioloop
+import tornado.process
 import tornado.web
 
 import handlers
@@ -37,23 +38,32 @@ def start_providers(port, providers, dir):
     
     - ``dir`` -- directory name for user files saved by kernels
     """
-    for config in providers:
-        client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        client.connect(config["host"], username=config["username"])
-        dealer_ip = client.get_transport().sock.getsockname()[0]
+    def start_command(config, dealer_ip, kernel_ip):
         if ":" in dealer_ip:
             dealer_ip = f"[{dealer_ip}]"
-        command = shlex.join([
+        cmd = [
             *shlex.split(config["python"]),
             os.path.join(config["location"], "kernel_provider.py"),
             "--dealer", f"{dealer_ip}:{port}",
-            "--kernel-ip", socket.gethostbyname(config["host"]),
+            "--kernel-ip", kernel_ip,
             dir,
-        ])
-        logger.debug("starting kernel provider: %s", command)
-        client.exec_command(command)
-        client.close()
+        ]
+        logger.debug("starting kernel provider: %s", cmd)
+        return cmd
+
+    for config in providers:
+        if config["launch"] == "local":
+            tornado.process.Subprocess(start_command(config, "127.0.0.1", "127.0.0.1"))
+        elif config["launch"] == "ssh":
+            with paramiko.SSHClient() as client:
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                client.connect(config["host"], username=config["username"])
+                dealer_ip = client.get_transport().sock.getsockname()[0]
+                kernel_ip = socket.gethostbyname(config["host"])
+                client.exec_command(shlex.join(
+                    start_command(config, dealer_ip, kernel_ip)))
+        else:
+            raise ValueError(f"Unknown launch method: {config['launch']}")
 
 
 class SageCellServer(tornado.web.Application):

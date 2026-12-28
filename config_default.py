@@ -58,8 +58,7 @@ provider_settings = {
 
 # Location information for kernel providers
 provider_info = {
-    "host": "localhost",
-    "username": None,
+    "launch": "local",
     "python": sage + " -python",
     "location": os.path.dirname(os.path.abspath(__file__))
     }

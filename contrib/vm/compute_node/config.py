@@ -16,5 +16,7 @@ config_default.provider_settings.update({
     })
 
 config_default.provider_info.update({
+    "launch": "ssh",
+    "host": "localhost",
     "username": "{worker}",
     })
