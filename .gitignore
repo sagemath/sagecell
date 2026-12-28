@@ -13,6 +13,7 @@
 /static/jquery-ui.min.css
 /static/jsmol
 /static/sagecell_embed.css
+/static/threejs
 /static/tos.html
 /templates/tos.html
 /tests/multimechanize/results/
