@@ -113,15 +113,6 @@ class SageCellServer(tornado.web.Application):
             pass
 
 
-def get_ip_address(ifname):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    return socket.inet_ntoa(fcntl.ioctl(
-        s.fileno(),
-        0x8915,  # SIOCGIFADDR
-        struct.pack('256s', ifname[:15])
-    )[20:24])
-
-
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description='Launch a SageCell web server',
@@ -129,7 +120,7 @@ if __name__ == "__main__":
     parser.add_argument('-p', '--port', type=int, default=8888,
                         help='port to launch the server')
     parser.add_argument('-b', '--baseurl', default="", help="base url")
-    parser.add_argument('--interface', default=None, help="interface to listen on (default all)")
+    parser.add_argument('--address', default=None, help="address to listen on (default all)")
     parser.add_argument('--dir', default=config.get("dir"), help="directory for user files")
     args = parser.parse_args()
 
@@ -168,8 +159,8 @@ if __name__ == "__main__":
     pidlock.acquire(timeout=10)
     app = SageCellServer(args.baseurl, args.dir)
     listen = {'port': args.port, 'xheaders': True}
-    if args.interface is not None:
-        listen['address'] = get_ip_address(args.interface)
+    if args.address is not None:
+        listen['address'] = args.interface
     logger.info("Listening configuration: %s", listen)
 
     def handler(signum, frame):
