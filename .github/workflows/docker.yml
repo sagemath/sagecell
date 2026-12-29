@@ -1,0 +1,35 @@
+name: Build and test Docker image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -t sagecell:ci .
+      - run: docker images sagecell
+
+      - name: Start SageMathCell
+        id: start
+        run: docker run -d --name sagecell-test -p 127.0.0.1:8888:8888 sagecell:ci
+
+      - name: Wait for the web server
+        run: >
+          curl --fail --output /dev/null --retry 60 --retry-delay 1 --retry-all-errors
+          --max-time 3 --retry-max-time 60 http://127.0.0.1:8888/
+
+      - name: Test SageMath computation
+        shell: bash
+        run: >
+          curl --fail-with-body --max-time 60 --data accepted_tos=true
+          --data-urlencode 'code=print(2^10)' http://127.0.0.1:8888/service |
+          jq -e '.success == true and .stdout == "1024\n"'
+
+      - name: Show server logs on failure
+        if: failure() && steps.start.outcome == 'success'
+        run: docker logs sagecell-test
