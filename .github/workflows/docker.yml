@@ -1,10 +1,23 @@
-name: Build and test Docker image
+name: Build and publish Docker image
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish test image to GHCR
+        type: boolean
+        default: false
+      version:
+        description: Optional release version to validate
+        type: string
+        required: false
+      
+  release:
+    types: [released]
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   build:
@@ -13,6 +26,18 @@ jobs:
       - uses: actions/checkout@v6
       - run: docker build -t sagecell:ci .
       - run: docker images sagecell
+
+      - name: Validate release version
+        if: github.event_name == 'release' || inputs.version
+        env:
+          VERSION: ${{ github.event.release.tag_name || inputs.version }}
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sage_version=$(docker run --rm --entrypoint /usr/bin/sage sagecell:ci --dumpversion)
+          echo "SageMath version: $sage_version"
+          echo "Release version: $VERSION"
+          [[ "$sage_version" == "${VERSION%.*}" ]]
 
       - name: Start SageMathCell
         id: start
@@ -33,3 +58,29 @@ jobs:
       - name: Show server logs on failure
         if: failure() && steps.start.outcome == 'success'
         run: docker logs sagecell-test
+
+      - name: Publish Docker image
+        if: github.event_name == 'release' || (inputs.publish && github.ref == 'refs/heads/master')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/sagemath/sagecell
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+              version="$GITHUB_REF_NAME"
+              latest=$(gh release view --json tagName --jq .tagName)
+              tags=("$version" "${version%.*}")
+              if [[ "$version" == "$latest" ]]; then
+                  tags+=(latest)
+              fi
+          else
+              tags=(test)
+          fi
+
+          printf '%s' "$GH_TOKEN" |
+              docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+          for tag in "${tags[@]}"; do
+              docker tag sagecell:ci "$IMAGE:$tag"
+              docker push "$IMAGE:$tag"
+          done
