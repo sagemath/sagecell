@@ -1,122 +1,143 @@
-This is SageMathCell - a Sage computation web service.
+# SageMathCell
 
-Our mailing list is https://groups.google.com/forum/#!forum/sage-cell
+SageMathCell is a [SageMath](https://www.sagemath.org/) computation web service.
+You can [try it on our public servers](https://sagecell.sagemath.org/) or
+[embed interactive Sage cells in your own web pages](doc/embedding.rst).
 
-# Security Warning
+Our mailing list is [sage-cell](https://groups.google.com/g/sage-cell).
 
-If you are going to run a world accessible SageMathCell server, you must understand security implications and should be able to implement reasonable precautions.
+## Security considerations
 
-The worker account (which is your own one by default) will be able to execute arbitrary code, which may be malicious. Make **sure** that you are securing the account properly. Working with a professional IT person is a very good idea here. Since the untrusted accounts can be on any computer, one way to isolate these accounts is to host them in a virtual machine that can be reset if the machine is compromised.
+By design, **anyone who can access a SageMathCell server can execute
+arbitrary code**. For personal use, restrict access to yourself and run
+only code you trust. Other users and programs on the same computer may
+still be able to reach a local server.
 
+If you are going to run a publicly accessible SageMathCell server, you must
+isolate the accounts that execute untrusted code. See [Production](#production)
+for our setup.
 
-# Simple Installation
+## Running with Docker
 
-We assume that you have access to the Internet and can install any needed dependencies. If you need to know more precisely what tools are needed, please consult the scripts for building virtual machine images in [contrib/vm](contrib/vm).
-In particular, system packages installed in the base container are listed [here](https://github.com/sagemath/sagecell/blob/master/contrib/vm/container_manager.py#L58).
-
-
-1.  Install requirejs:
-
-    ```bash
-    sudo apt-get install npm
-    # On Debian based systems we need to make an alias
-    sudo ln -s /usr/bin/nodejs /usr/bin/node
-    ```
-
-2.  Get and build Sage (`export MAKE="make -j8"` or something similar can speed things up):
-
-    ```bash
-    git clone https://github.com/sagemath/sage.git
-    pushd sage
-    ./bootstrap
-    ./configure --enable-download-from-upstream-url
-    # read messages at the end, follow instructions given there.
-    # possibly install more system packages (using apt-get, if on Debian/Ubuntu)
-    make
-    popd
-    ```
-
-3.  Prepare Sage for SageMathCell:
-
-    ```bash
-    sage/sage -pip install lockfile
-    sage/sage -pip install paramiko
-    sage/sage -pip install sockjs-tornado
-    sage/sage -pip install sqlalchemy
-    ```
-
-4.  Build SageMathCell:
-
-    ```bash
-    git clone https://github.com/sagemath/sagecell.git
-    pushd sagecell
-    ../sage/sage -sh -c make
-    ```
-    
-To build just the Javascript components, from the `sagecell` directory run
+[Docker](https://docs.docker.com/get-docker/) is the easiest way to try
+SageMathCell on your computer. You don't need to install SageMath or clone
+this repository.
 
 ```bash
-make static/embedded_sagecell.js
+docker run --rm --name sagecell -p 127.0.0.1:8888:8888 \
+    ghcr.io/sagemath/sagecell:latest
 ```
 
+**Keep `127.0.0.1` in the command.** It restricts the published port to the
+loopback interface. If you omit it, Docker publishes the port on all host
+interfaces by default.
 
-# Configuration
+Once the server has started, open [http://127.0.0.1:8888/](http://127.0.0.1:8888/).
+Enter your code and press **Evaluate**.
 
-1.  Go into the `sagecell` directory (you are there in the end of the above instructions).
-2.  Copy `config_default.py` to `config.py`. (Or fill `config.py` only with entries that you wish to change from default values.)
-3.  Edit `config.py` according to your needs. Of particular interest are `host` and `username` entries of the `provider_info` dictionary: you should be able to SSH to `username@host` *without typing in a password*. For example, by default, it assumes you can do `ssh localhost` without typing in a password. Unless you are running a private and **firewalled** server for youself, you’ll want to change this to a more restrictive account; otherwise **anyone will be able to execute any code under your username**. You can set up a passwordless account using SSH: type “ssh passwordless login” into Google to find lots of guides for doing this, like http://www.debian-administration.org/articles/152. You may also wish to adjust `db_config["uri"]` (make the database files readable *only* by the trusted account).
-4.  You may want to adjust `log.py` to suit your needs and/or adjust system configuration. By default logging is done via syslog which handles multiple processes better than plain files.
-5.  Start the server via
+When you want to shut down the server, press `Ctrl-C` in the same terminal.
+With `--rm`, Docker removes the container when it stops, including any
+packages you installed and the local permalink database.
 
-    ```bash
-    ../sage/sage web_server.py [-p <PORT_NUMBER>]
-    ```
+To use a particular SageMath release, replace `latest` with the SageMath
+version (`major.minor`). A third number selects a specific SageMathCell
+revision for that release.
 
-    where the default `<PORT_NUMBER>` is `8888` and go to `http://localhost:<PORT_NUMBER>` to use the Sage Cell server.
+### Trying additional packages
 
-    When you want to shut down the server, press `Ctrl-C` in the same terminal.
-
-
-# Javascript Development
-
-Javascript source files are compiled using [Webpack](https://webpack.js.org/). Sagecell depends on source files copied
-from the Jupyter notebook project. To start development navigate to the `sagecell` source directory and run
+While the server is running, open a shell in the container from another terminal.
 
 ```bash
-npm install
-npm run build:deps
+docker exec -it sagecell bash
 ```
 
-After this, all dependencies will be located in the `build/vendor` directory. You can now run
+The shell, the server, and your computations all run as `sage`. This account
+has passwordless `sudo` access inside the container. Use
+`sage -pip install` for Python packages and `sudo apt-get update` followed
+by `sudo apt-get install` for system packages.
+
+## Installation from source
+
+For local development on Linux, you will need Git, GNU Make, a current LTS
+release of Node.js with npm, and Internet access to download dependencies.
+
+[Build SageMath from source](https://github.com/sagemath/sage#instructions-to-build-from-source)
+using its `configure` and `make` build system. Keep the source tree in place.
+SageMathCell copies some files from it during the build.
+
+Run these commands from the parent of your `sage` directory to build
+SageMathCell alongside SageMath.
 
 ```bash
-npm run build
+git clone https://github.com/sagemath/sagecell.git
+cd sagecell
+../sage/sage -i jupyter_jsmol
+../sage/sage -pip install -r requirements.txt
+../sage/sage -sh -c make
 ```
 
-to build `build/embedded_sagecell.js`
-
-or
+By default, the web server starts the kernel provider as a local subprocess.
+No SSH setup or configuration file is required. **Computations run under
+your own account.** Use a firewalled machine. The `--address` option below
+restricts HTTP access to the local machine. Some internal messaging sockets
+still listen on all network interfaces.
 
 ```bash
-npm run watch
+../sage/sage -python web_server.py --address 127.0.0.1
 ```
 
-to build `build/embedded_sagecell.js` and watch files for changes. If a file is changed, `embedded_sagecell.js` will be automatically
-rebuilt.
+Open [http://127.0.0.1:8888/](http://127.0.0.1:8888/). To use a different
+port, add `-p PORT` to the command. Press `Ctrl-C` to shut down the server.
 
-# License
+### Configuration
+
+To change the defaults, create `config.py` in the `sagecell` directory.
+You can copy [config_default.py](config_default.py) or include only the
+settings you wish to change. Restart the server after editing the file.
+
+- `providers` specifies where and how to start kernel providers.
+- `provider_settings` controls the number of kernels and their resource limits.
+- `db_config["uri"]` specifies where to store permalinks. By default this
+  is a local SQLite database. If you use separate server and worker
+  accounts, keep the database files readable only by the server account.
+
+You may want to adjust [log.py](log.py) to suit your needs. By default,
+logging goes to syslog if `/dev/log` is available and to standard error
+otherwise.
+
+### JavaScript development
+
+JavaScript source files are compiled using [webpack](https://webpack.js.org/).
+SageMathCell depends on source files copied from the Jupyter Notebook project.
+The initial `make` above fetches these dependencies.
+
+To rebuild just the JavaScript components, run this command from the
+`sagecell` directory.
+
+```bash
+../sage/sage -sh -c 'make static/embedded_sagecell.js'
+```
+
+To rebuild automatically as you edit, have webpack write the bundle directly
+to the `static` directory served by SageMathCell.
+
+```bash
+npm run watch -- --output-path "$PWD/static"
+```
+
+Without the output path override, `npm run watch` writes to `build/`.
+
+## Production
+
+Our public servers use LXC containers. The web server starts kernel
+providers over SSH under a separate worker account. See the
+[compute node configuration](contrib/vm/compute_node/config.py) for an example.
+
+The [production scripts](contrib/vm/) include
+[container_manager.py](contrib/vm/container_manager.py), which builds and
+manages the containers and lists the system packages installed in them.
+
+## License
 
 See the [LICENSE.txt](LICENSE.txt) file for terms and conditions for usage and a
 DISCLAIMER OF ALL WARRANTIES.
-
-# Browser Compatibility
-
-SageMathCell is designed to be compatible with recent versions of:
-
-* Chrome
-* Firefox
-* Internet Explorer
-* Opera
-* Safari
-
-If you notice issues with any of these browsers, please let us know.
