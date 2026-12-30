@@ -1,4 +1,4 @@
-FROM sagemath/sagemath:10.10 AS sage
+FROM sagemath/sagemath:11.0 AS sage
 
 WORKDIR /home/sage/sagecell
 
