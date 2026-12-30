@@ -160,7 +160,7 @@ if __name__ == "__main__":
     app = SageCellServer(args.baseurl, args.dir)
     listen = {'port': args.port, 'xheaders': True}
     if args.address is not None:
-        listen['address'] = args.interface
+        listen['address'] = args.address
     logger.info("Listening configuration: %s", listen)
 
     def handler(signum, frame):
