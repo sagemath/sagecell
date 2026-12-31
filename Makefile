@@ -14,12 +14,12 @@ all: $(all-min-js) $(embed-css) $(tos-static)
 .PHONY: $(tos-static)
 
 build: copy_sage_assets.sh
+	-rm -r build
 	sage -sh ./copy_sage_assets.sh
+	cp -R build/sage/. static/
 	npm install
 	cp -r node_modules/jquery-ui-themes/themes/smoothness/images static/
-	-rm -r build
 	npm run build:deps
-	cp static/jsmol/JSmol.min.nojq.js build/vendor/JSmol.js
 
 $(all-min-js): build js/*
 	npm run build

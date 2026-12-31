@@ -3,6 +3,10 @@ FROM sagemath/sagemath:11.0 AS sage
 WORKDIR /home/sage/sagecell
 
 RUN sage -pip install --no-cache-dir --no-deps jupyter-jsmol==2022.1.0
+
+
+FROM sage AS sage-assets
+
 COPY copy_sage_assets.sh ./
 RUN sage --sh ./copy_sage_assets.sh
 
@@ -20,7 +24,7 @@ COPY static/sagecell.css static/fontawesome.css ./static/
 COPY static/colorpicker/ ./static/colorpicker/
 RUN npm run build:deps
 
-COPY --from=sage /home/sage/sagecell/static/jsmol/JSmol.min.nojq.js build/vendor/JSmol.js
+COPY --from=sage-assets /home/sage/sagecell/build/vendor/JSmol.js build/vendor/
 
 COPY webpack.config.js ./
 COPY js/ ./js/
@@ -37,6 +41,7 @@ USER sage
 COPY requirements.txt /tmp/requirements.txt
 RUN sage -pip install --no-cache-dir -r /tmp/requirements.txt
 COPY static/ ./static/
+COPY --from=sage-assets /home/sage/sagecell/build/sage/ ./static/
 COPY templates/ ./templates/
 COPY templates/tos_default.html ./static/tos.html
 COPY *.py ./

@@ -5,7 +5,9 @@ set -eu
 threejs="$SAGE_SHARE/threejs-sage"
 version=$(cat "$threejs/version")
 
-mkdir -p static
-cp -RL "$SAGE_VENV/share/jupyter/nbextensions/jupyter-jsmol/jsmol/." static/jsmol
-cp -RL "$threejs/$version/." static/threejs
-cp "$SAGE_ROOT/build/pkgs/jmol/appletweb/SageMenu.mnu" static/
+rm -rf build/sage
+mkdir -p build/sage build/vendor
+cp -RL "$SAGE_VENV/share/jupyter/nbextensions/jupyter-jsmol/jsmol/." build/sage/jsmol
+cp -RL "$threejs/$version/." build/sage/threejs
+cp "$SAGE_ROOT/build/pkgs/jmol/appletweb/SageMenu.mnu" build/sage/
+cp build/sage/jsmol/JSmol.min.nojq.js build/vendor/JSmol.js
