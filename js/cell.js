@@ -13,7 +13,7 @@ import "jquery-ui/ui/widgets/dialog";
 import "jquery-ui/ui/widgets/menu";
 import "jquery-ui/ui/widgets/slider";
 import "JSmol";
-import "colorpicker";
+import "../assets/colorpicker/js/colorpicker";
 
 import cell_body from "./cell_body.html";
 

@@ -20,13 +20,13 @@ COPY package.json package-lock.json ./
 RUN npm clean-install
 
 COPY fetch_vendor_js.mjs ./
-COPY assets/ ./assets/
 RUN npm run build:deps
 
 COPY --from=sage-assets --chown=node:node /home/sage/sagecell/build/ ./build/
 
 COPY webpack.config.js ./
 COPY js/ ./js/
+COPY assets/ ./assets/
 RUN npm run build
 
 COPY templates/tos_default.html ./templates/
