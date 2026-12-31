@@ -1010,7 +1010,7 @@ class SCLXC(object):
 
     def ip(self):
         self.start()
-        return self.c.get_ips()[0]
+        return self.c.get_ips(family="inet")[0]
 
     def is_defined(self):
         return self.c.defined
@@ -1040,11 +1040,11 @@ class SCLXC(object):
 
     def start(self):
         r"""
-        Make sure that ``self`` is running and network works.
+        Make sure that ``self`` is running and has an IPv4 address.
         """
         if not self.c.running and not self.c.start():
             raise RuntimeError("failed to start " + self.name)
-        if not self.c.get_ips(timeout=timeout):
+        if not self.c.get_ips(family="inet", timeout=timeout):
             raise RuntimeError("failed to start network in " + self.name)
 
     def update(self):
