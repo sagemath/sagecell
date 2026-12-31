@@ -15,8 +15,6 @@ import "jquery-ui/ui/widgets/slider";
 import "JSmol";
 import "colorpicker";
 
-// The contents of these files is imported as strings
-//import css from "all.min.css";
 import cell_body from "./cell_body.html";
 
 import { css } from "./css";
