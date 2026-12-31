@@ -58,8 +58,9 @@ by `sudo apt-get install` for system packages.
 
 ## Installation from source
 
-For local development on Linux, you will need Git, GNU Make, a current LTS
-release of Node.js with npm, and Internet access to download dependencies.
+For local development on Linux, you will need Git, GNU Make 4.3 or newer,
+a current LTS release of Node.js with npm, and Internet access to download
+dependencies.
 
 [Build SageMath from source](https://github.com/sagemath/sage#instructions-to-build-from-source)
 using its `configure` and `make` build system. Keep the source tree in place.
@@ -107,12 +108,23 @@ otherwise.
 
 ### JavaScript development
 
-JavaScript source files are compiled using [webpack](https://webpack.js.org/).
-SageMathCell depends on source files copied from the Jupyter Notebook project.
-The initial `make` above fetches these dependencies.
+Edit JavaScript modules in `js/` and files served unchanged in `assets/`.
+For example, `assets/root.css` is served at `/static/root.css`.
+[webpack](https://webpack.js.org/) also imports stylesheets and the color
+picker directly from `assets/` when it builds the JavaScript bundle.
 
-To rebuild just the JavaScript components, run this command from the
-`sagecell` directory.
+Both Make and Docker stage SageMath files and downloaded dependencies in
+`build/`. After webpack runs, `assemble_static.sh` combines the build products
+and assets into `static/`. Each assembly replaces the entire directory.
+To override the default terms of service in a local build, create
+`templates/tos.html` before running Make. Docker uses the default terms.
+
+In the Sage shell, run `make` to refresh the served files or `make -B` to
+also reinstall npm packages, recopy SageMath files, and fetch dependencies
+again. The `make clean` target removes `build/` and `static/`.
+
+You can also rebuild the bundle and refresh the served files from the
+`sagecell` directory with this command.
 
 ```bash
 ../sage/sage -sh -c 'make static/embedded_sagecell.js'

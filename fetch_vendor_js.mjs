@@ -2,7 +2,7 @@
  * Script to download all required vendor javascript files.
  */
 
-import fs from "fs";
+import fs from "fs/promises";
 import path from "path";
 import fetch from "node-fetch";
 import { fileURLToPath } from "url";
@@ -32,23 +32,15 @@ const URLS = {
 
 async function fetchFile(fileName, url) {
     const resp = await fetch(url);
+    if (!resp.ok) {
+        throw new Error(`Failed to download ${url}: HTTP ${resp.status}`);
+    }
     const body = await resp.text();
 
-    const fullPath = `${TARGET_DIR}/${fileName}`;
-    const base = path.dirname(fullPath);
-    fs.mkdirSync(base, { recursive: true });
-
-    const stream = fs.createWriteStream(fullPath);
-    stream.once("open", function (fd) {
-        stream.write(body);
-        stream.end();
-        console.log(`Downloaded ${fileName}`);
-    });
+    const fullPath = path.join(TARGET_DIR, fileName);
+    await fs.mkdir(path.dirname(fullPath), { recursive: true });
+    await fs.writeFile(fullPath, body);
+    console.log(`Downloaded ${fileName}`);
 }
 
-// Ensure the target directory has been created
-fs.mkdirSync(TARGET_DIR, { recursive: true });
-
-for (const [fileName, url] of Object.entries(URLS)) {
-    fetchFile(fileName, url);
-}
+await Promise.all(Object.entries(URLS).map(([name, url]) => fetchFile(name, url)));
