@@ -1,18 +1,9 @@
 .git
 __pycache__
 node_modules
-build
+/build/
+/static/
 config.py
 sqlite.db
-
-/static/embedded_sagecell.js*
-/static/images/
-/static/jquery.min.js
-/static/jsmol
-/static/threejs
-
-/static/sagecell_embed.css
-/static/SageMenu.mnu
-/static/tos.html
 
 templates/tos.html

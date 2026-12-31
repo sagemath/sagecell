@@ -20,7 +20,7 @@ COPY package.json package-lock.json ./
 RUN npm clean-install
 
 COPY fetch_vendor_js.mjs ./
-COPY --chown=node:node static/ ./static/
+COPY assets/ ./assets/
 RUN npm run build:deps
 
 COPY --from=sage-assets --chown=node:node /home/sage/sagecell/build/ ./build/
