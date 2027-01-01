@@ -1035,8 +1035,15 @@ class SCLXC(object):
         shutil.make_archive(archname, "bztar", logdir, logname)
 
     def shutdown(self):
-        if self.c.running and not self.c.shutdown(timeout):
-            raise RuntimeError("failed to shutdown " + self.name)
+        if not self.c.running:
+            return
+        start = time.monotonic()
+        if not self.c.shutdown(timeout):
+            elapsed = time.monotonic() - start
+            raise RuntimeError(
+                f"Failed to shut down {self.name} after {elapsed:.1f}s, "
+                f"container state: {self.c.state}"
+            )
 
     def start(self):
         r"""
